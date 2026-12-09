@@ -3,8 +3,17 @@
 Effect v4 TypeScript monorepo boilerplate. Toolchain, lint rules, conventions — no product code.
 Members live in `packages/*`. `packages/tsconfig` holds the shared TS base every member extends.
 
-Toolchain is oxc + TypeScript 7: `oxlint` (lint), `oxfmt` (format), `typescript@7` with
+Toolchain is oxc + TypeScript 7: `oxlint` (lint), `oxfmt` (format), `tsrs` (typecheck) with
 `@effect/tsgo`. No ESLint, no dprint, no Prettier.
+
+A member typechecks with `effect-tsgo tsrs --noEmit`, never a bare `tsrs` or `tsc`. tsrs is oxc's
+Rust port of TypeScript 7, and it only exists for 7.1, so `typescript` is pinned to the 7.1 release
+tsrs ports and stays installed for editors and for `prepare`'s patch. Stock tsrs drops the Effect
+plugin's diagnostics with no error, and `effect-tsgo tsrs` runs the Effect-patched build the pinned
+tsgo ships, so it needs no `tsrs` dependency. On a probe member with two type errors and a floating
+Effect, tsc 7.1.1-rc and tsrs 7.1.0-rc.2 reported the same two errors (TS2322, TS2345); with the
+plugin's `diagnostics` on, both added the same TS377001 and stock tsrs didn't (measured on tsgo
+0.76.2).
 
 The house lint rules are `@jliocsar/begone-slop`, a published oxlint plugin developed in its own repo. It is
 an ordinary dependency here: `.oxlintrc.json` loads it by bare specifier and extends its
@@ -176,7 +185,10 @@ A member that extends the shared base must depend on it, or the extends does not
 
 ```jsonc
 // packages/<member>/package.json
-{ "devDependencies": { "@boilerplate/tsconfig": "workspace:*" } }
+{
+  "scripts": { "typecheck": "effect-tsgo tsrs --noEmit" },
+  "devDependencies": { "@boilerplate/tsconfig": "workspace:*" }
+}
 ```
 
 ```jsonc
