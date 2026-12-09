@@ -159,6 +159,9 @@ bun run typecheck && bun run lint && bun run test && bun run fmt:check
 Auto-fix: `bun run lint:fix && bun run fmt`. Run `fmt` before `lint:fix` — formatting moves line
 breaks, and the spacing rules judge the result.
 
+CI runs the same four, plus `build`, on every pull request and every push to `main`, from a frozen
+lockfile. The hooks keep a change quick to make; CI is what a merge waits on.
+
 ## Layout
 
 - Shared code goes in a `packages/*` member, reached by package specifier — never a relative path
@@ -222,7 +225,8 @@ one `provide` each, since the lint rules reject a nested provide and a chain of 
 Commands never import each other. Logic two commands share moves to the module that owns the concept
 it is about: a command importing a command couples two entry points and hides where the logic lives.
 **Not enforced**: the boilerplate fixes no command directory. A project that does can ban sibling
-imports inside it with a `no-restricted-imports` override.
+imports inside it with a `no-restricted-imports` override. An override replaces the root rule's
+options whole, so it repeats the barrel pattern or the barrels open up in those files.
 
 A module owns its paths, and one table drives building, listing and loading a directory layout. A
 layout written twice, as a path builder and a separate listing, is two layouts that drift; a module
