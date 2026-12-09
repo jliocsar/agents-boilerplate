@@ -3,8 +3,17 @@
 Effect v4 TypeScript monorepo boilerplate. Toolchain, lint rules, conventions — no product code.
 Members live in `packages/*`. `packages/tsconfig` holds the shared TS base every member extends.
 
-Toolchain is oxc + TypeScript 7: `oxlint` (lint), `oxfmt` (format), `typescript@7` with
+Toolchain is oxc + TypeScript 7: `oxlint` (lint), `oxfmt` (format), `tsrs` (typecheck) with
 `@effect/tsgo`. No ESLint, no dprint, no Prettier.
+
+A member typechecks with `effect-tsgo tsrs --noEmit`, never a bare `tsrs` or `tsc`. tsrs is oxc's
+Rust port of TypeScript 7, and it only exists for 7.1, so `typescript` is pinned to the 7.1 release
+tsrs ports and stays installed for editors and for `prepare`'s patch. Stock tsrs drops the Effect
+plugin's diagnostics with no error, and `effect-tsgo tsrs` runs the Effect-patched build the pinned
+tsgo ships, so it needs no `tsrs` dependency. On a probe member with two type errors and a floating
+Effect, tsc 7.1.1-rc and tsrs 7.1.0-rc.2 reported the same two errors (TS2322, TS2345); with the
+plugin's `diagnostics` on, both added the same TS377001 and stock tsrs didn't (measured on tsgo
+0.76.2).
 
 The house lint rules are `@jliocsar/begone-slop`, a published oxlint plugin developed in its own repo. It is
 an ordinary dependency here: `.oxlintrc.json` loads it by bare specifier and extends its
@@ -31,11 +40,11 @@ files to the root's `.claude` ignore and linted nothing (both measured).
 :::
 
 The `effecttsgo/*` Effect rules come from four `@effect/tsgo` presets that `.oxlintrc.json` extends:
-`recommended` (97 rules), `correctness` and `antipattern`, which add four rules `recommended` leaves
-off, and `effect-native` (26), which bans the globals Effect replaces —
+`recommended` (100 rules), `correctness` and `antipattern`, which add four rules `recommended` leaves
+off, and `effect-native` (29), which bans the globals Effect replaces —
 `process.env`, the global `console`, `Date`, `fetch`, timers, `new Promise`. `recommended` carried
 those itself until tsgo moved them out, so a bump that only follows `recommended` silently drops
-them (measured going from 0.36.1 to 0.64.1). They are type-aware, and the presets turn type-aware
+them (measured going from 0.36.1 to 0.64.1; the counts are tsgo 0.76.2's). They are type-aware, and the presets turn type-aware
 mode on — which is why no `--type-aware` flag appears in the scripts.
 
 The few tsgo rules that are off say why beside themselves in `.oxlintrc.json`. Two are off because
@@ -75,12 +84,12 @@ reason: a line cap relocates code rather than shrinking it, and a module split t
 one is a module the graph did not ask for.
 
 :::warning
-`prepare` runs `effect-tsgo patch --oxlint`, which patches the oxlint and TypeScript binaries in
-`node_modules`. Without it the Effect rules do not run. It is not optional and it re-runs on every
+`prepare` runs `effect-tsgo patch --oxlint --tsrs`, which patches the oxlint, tsrs and TypeScript
+binaries in `node_modules`. Without it the Effect rules do not run. It is not optional and it re-runs on every
 install — do not "simplify" `prepare` down to the git config line.
 
-It also validates that `oxlint`, `oxlint-tsgolint` and `@effect/tsgo` are a supported triple, so
-bump the three together. tsgo 0.58 added `effect-tsgo oxlint` and `effect-tsgo tsc`, which run
+It also validates that `oxlint`, `tsrs` and `@effect/tsgo` are a supported triple, so bump the
+three together. tsgo 0.58 added `effect-tsgo oxlint` and `effect-tsgo tsc`, which run
 patched binaries without touching `node_modules`; this repo still patches, since editors and plain
 `tsc` launch the stock binaries.
 
@@ -88,6 +97,14 @@ A reinstall reverts the patch and `prepare` redoes it: lint still ran the Effect
 install --force` (measured on tsgo 0.67.4). A toolchain bump still unpatches first, with `bunx
 effect-tsgo unpatch --oxlint`, since that restores the old build's binaries. `Unknown plugin:
 'effecttsgo'` is what a missing patch looks like.
+
+Type-aware lint runs on tsrs's port of tsgolint, `tsrs-lint`. oxlint picks it whenever `tsrs` is
+installed, even with `oxlint-tsgolint` beside it, so there is no `oxlint-tsgolint` and no flag:
+plain `oxlint`, the hooks' and the editor's included, lints on the patched tsrs. A stock tsrs fails
+loudly, with `unknown rule: effecttsgo/…`, which is a missing `--tsrs` patch. On the probe member,
+tsgolint 7.0.2009 and tsrs-lint 7.1.0-rc.2 both reported the same 16 diagnostics, seven of them
+`effecttsgo/*` (measured on tsgo 0.76.2, oxlint 1.97.0). tsgo calls tsrs linting experimental; going
+back to tsgolint is a revert of the change that made the switch.
 :::
 
 The git hooks are plain scripts in `.githooks`, and `prepare` points `core.hooksPath` at them. Husky
@@ -104,7 +121,7 @@ there's no exclude list: a bump you mean to make runs `bun install --minimum-rel
 every later install reads the lockfile (measured).
 
 :::warning
-`typescript`, `oxlint`, `oxlint-tsgolint` AND `@effect/tsgo` itself are pinned EXACTLY (no `^`).
+`typescript`, `oxlint`, `tsrs` AND `@effect/tsgo` itself are pinned EXACTLY (no `^`).
 `@effect/tsgo` ships prebuilt artifacts for specific builds of the other three and fails with
 `ReplacementUnavailableError: Missing packaged artifact` against any other one. Bump them with
 `@effect/tsgo`, or not at all; its README lists the versions each release supports.
@@ -114,6 +131,10 @@ and `1.77.0` only, so `^1.77.0` resolved to `1.78.0` on a fresh install and the 
 (measured). A caret on `@effect/tsgo` is the same trap from the other side: a release that drops the
 pinned oxlint build is one install away. A committed lockfile hides both until someone clones
 without one.
+
+A tsgo release reaches npm before its platform binaries do. An install in that window gets a 404 for
+`@effect/tsgo-linux-x64` and `prepare` dies with `ReplacementUnavailableError: Unable to resolve`;
+it cleared within minutes (measured on 0.76.2). Wait and reinstall; it isn't a bad pin set.
 :::
 
 Effect diagnostics are reported by oxlint only: the shared base configures the language-service
@@ -175,7 +196,10 @@ A member that extends the shared base must depend on it, or the extends does not
 
 ```jsonc
 // packages/<member>/package.json
-{ "devDependencies": { "@boilerplate/tsconfig": "workspace:*" } }
+{
+  "scripts": { "typecheck": "effect-tsgo tsrs --noEmit" },
+  "devDependencies": { "@boilerplate/tsconfig": "workspace:*" }
+}
 ```
 
 ```jsonc
