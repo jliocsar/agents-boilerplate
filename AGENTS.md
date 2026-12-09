@@ -31,11 +31,11 @@ files to the root's `.claude` ignore and linted nothing (both measured).
 :::
 
 The `effecttsgo/*` Effect rules come from four `@effect/tsgo` presets that `.oxlintrc.json` extends:
-`recommended` (97 rules), `correctness` and `antipattern`, which add four rules `recommended` leaves
-off, and `effect-native` (26), which bans the globals Effect replaces —
+`recommended` (100 rules), `correctness` and `antipattern`, which add four rules `recommended` leaves
+off, and `effect-native` (29), which bans the globals Effect replaces —
 `process.env`, the global `console`, `Date`, `fetch`, timers, `new Promise`. `recommended` carried
 those itself until tsgo moved them out, so a bump that only follows `recommended` silently drops
-them (measured going from 0.36.1 to 0.64.1). They are type-aware, and the presets turn type-aware
+them (measured going from 0.36.1 to 0.64.1; the counts are tsgo 0.76.2's). They are type-aware, and the presets turn type-aware
 mode on — which is why no `--type-aware` flag appears in the scripts.
 
 The few tsgo rules that are off say why beside themselves in `.oxlintrc.json`. Two are off because
@@ -114,6 +114,10 @@ and `1.77.0` only, so `^1.77.0` resolved to `1.78.0` on a fresh install and the 
 (measured). A caret on `@effect/tsgo` is the same trap from the other side: a release that drops the
 pinned oxlint build is one install away. A committed lockfile hides both until someone clones
 without one.
+
+A tsgo release reaches npm before its platform binaries do. An install in that window gets a 404 for
+`@effect/tsgo-linux-x64` and `prepare` dies with `ReplacementUnavailableError: Unable to resolve`;
+it cleared within minutes (measured on 0.76.2). Wait and reinstall; it isn't a bad pin set.
 :::
 
 Effect diagnostics are reported by oxlint only: the shared base configures the language-service
