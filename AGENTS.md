@@ -84,12 +84,12 @@ reason: a line cap relocates code rather than shrinking it, and a module split t
 one is a module the graph did not ask for.
 
 :::warning
-`prepare` runs `effect-tsgo patch --oxlint`, which patches the oxlint and TypeScript binaries in
-`node_modules`. Without it the Effect rules do not run. It is not optional and it re-runs on every
+`prepare` runs `effect-tsgo patch --oxlint --tsrs`, which patches the oxlint, tsrs and TypeScript
+binaries in `node_modules`. Without it the Effect rules do not run. It is not optional and it re-runs on every
 install — do not "simplify" `prepare` down to the git config line.
 
-It also validates that `oxlint`, `oxlint-tsgolint` and `@effect/tsgo` are a supported triple, so
-bump the three together. tsgo 0.58 added `effect-tsgo oxlint` and `effect-tsgo tsc`, which run
+It also validates that `oxlint`, `tsrs` and `@effect/tsgo` are a supported triple, so bump the
+three together. tsgo 0.58 added `effect-tsgo oxlint` and `effect-tsgo tsc`, which run
 patched binaries without touching `node_modules`; this repo still patches, since editors and plain
 `tsc` launch the stock binaries.
 
@@ -97,6 +97,14 @@ A reinstall reverts the patch and `prepare` redoes it: lint still ran the Effect
 install --force` (measured on tsgo 0.67.4). A toolchain bump still unpatches first, with `bunx
 effect-tsgo unpatch --oxlint`, since that restores the old build's binaries. `Unknown plugin:
 'effecttsgo'` is what a missing patch looks like.
+
+Type-aware lint runs on tsrs's port of tsgolint, `tsrs-lint`. oxlint picks it whenever `tsrs` is
+installed, even with `oxlint-tsgolint` beside it, so there is no `oxlint-tsgolint` and no flag:
+plain `oxlint`, the hooks' and the editor's included, lints on the patched tsrs. A stock tsrs fails
+loudly, with `unknown rule: effecttsgo/…`, which is a missing `--tsrs` patch. On the probe member,
+tsgolint 7.0.2009 and tsrs-lint 7.1.0-rc.2 both reported the same 16 diagnostics, seven of them
+`effecttsgo/*` (measured on tsgo 0.76.2, oxlint 1.97.0). tsgo calls tsrs linting experimental; going
+back to tsgolint is a revert of the change that made the switch.
 :::
 
 The git hooks are plain scripts in `.githooks`, and `prepare` points `core.hooksPath` at them. Husky
@@ -113,7 +121,7 @@ there's no exclude list: a bump you mean to make runs `bun install --minimum-rel
 every later install reads the lockfile (measured).
 
 :::warning
-`typescript`, `oxlint`, `oxlint-tsgolint` AND `@effect/tsgo` itself are pinned EXACTLY (no `^`).
+`typescript`, `oxlint`, `tsrs` AND `@effect/tsgo` itself are pinned EXACTLY (no `^`).
 `@effect/tsgo` ships prebuilt artifacts for specific builds of the other three and fails with
 `ReplacementUnavailableError: Missing packaged artifact` against any other one. Bump them with
 `@effect/tsgo`, or not at all; its README lists the versions each release supports.
